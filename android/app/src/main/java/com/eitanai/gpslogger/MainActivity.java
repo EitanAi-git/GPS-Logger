@@ -73,6 +73,16 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
 
+        // Keep the app out from under the phone's status bar and navigation bar.
+        android.widget.FrameLayout outer = new android.widget.FrameLayout(this);
+        outer.setBackgroundColor(Color.BLACK);
+        outer.addView(root);
+        outer.setOnApplyWindowInsetsListener((v, insets) -> {
+            v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            return insets;
+        });
+
         TextView bar = new TextView(this);
         bar.setText("GPS Logger");
         bar.setTextColor(Color.parseColor("#BDBDBD"));
@@ -123,7 +133,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
             showLocation();
         });
 
-        setContentView(root);
+        setContentView(outer);
         showLocation();
     }
 
@@ -185,6 +195,13 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
                 status.setText("1. Error: Location is turned off");
             }
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, this, Looper.getMainLooper());
+            // Wi-Fi / cell tower position, used until GPS has enough satellites.
+            String rough = roughProvider();
+            if (rough != null) {
+                lm.requestLocationUpdates(rough, 1000, 0, this, Looper.getMainLooper());
+                Location known = lm.getLastKnownLocation(rough);
+                if (known != null && last == null) onLocationChanged(known);
+            }
             lm.registerGnssStatusCallback(gnss, handler);
             listening = true;
         } catch (SecurityException e) {
@@ -201,11 +218,32 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
 
     // ---- Location ----
 
+    private long lastGpsFix;
+
+    private String roughProvider() {
+        java.util.List<String> all = lm.getAllProviders();
+        if (Build.VERSION.SDK_INT >= 31 && all.contains(LocationManager.FUSED_PROVIDER)) {
+            return LocationManager.FUSED_PROVIDER;
+        }
+        if (all.contains(LocationManager.NETWORK_PROVIDER)) return LocationManager.NETWORK_PROVIDER;
+        return null;
+    }
+
+    private static boolean isGps(Location l) {
+        return LocationManager.GPS_PROVIDER.equals(l.getProvider());
+    }
+
     @Override
     public void onLocationChanged(Location l) {
+        if (isGps(l)) {
+            lastGpsFix = System.currentTimeMillis();
+        } else if (System.currentTimeMillis() - lastGpsFix < 10000) {
+            return; // GPS is working, ignore the rougher position
+        }
         last = l;
         fixCount++;
-        status.setText("1. GPS positioning OK");
+        status.setText(isGps(l) ? "1. GPS positioning OK"
+                : "1. Rough position from Wi-Fi/cell, waiting for GPS...");
         showLocation();
     }
 
@@ -249,7 +287,8 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
         }
         altAcc.setText("Altitude accuracy: " + va);
         dir.setText("Direction of travel: " + (l.hasBearing() ? Math.round(l.getBearing()) + "°" : "unknown"));
-        time.setText("Last fix: " + DateFormat.getTimeInstance(DateFormat.MEDIUM).format(new Date(l.getTime())));
+        time.setText("Last fix: " + DateFormat.getTimeInstance(DateFormat.MEDIUM).format(new Date(l.getTime()))
+                + (isGps(l) ? " (GPS)" : " (Wi-Fi/cell)"));
         fixes.setText("Number of fixes received: " + fixCount);
     }
 
