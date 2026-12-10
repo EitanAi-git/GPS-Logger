@@ -21,7 +21,7 @@
 </style>
 </head>
 <body>
-<div id="bar">GPS Logger v9</div>
+<div id="bar">GPS Logger v10</div>
 <div id="main">
   <div class="help">Help:</div>
   <div class="help" id="status">1. Please wait for GPS positioning...</div>
@@ -59,6 +59,18 @@
     showCoords();
   };
   showCoords();
+
+  // Tap the speed line to switch between m/s and km/h
+  var kmh = false, lastSpeed = null;
+  try { kmh = localStorage.getItem('speedUnit') === 'kmh'; } catch (e) {}
+  function showSpeed() {
+    $('spd').textContent = 'Speed: ' + (kmh ? num(lastSpeed === null ? null : lastSpeed * 3.6, 2, ' km/h') : num(lastSpeed, 2, ' m/s'));
+  }
+  $('spd').onclick = function () {
+    kmh = !kmh;
+    try { localStorage.setItem('speedUnit', kmh ? 'kmh' : 'ms'); } catch (e) {}
+    showSpeed();
+  };
 
   // Compass: which way the phone points, works at any tilt
   function compass(e) {
@@ -126,7 +138,8 @@
       $('acc').textContent = 'Accuracy: ' + num(c.accuracy, 2, ' m');
       $('altacc').textContent = 'Altitude accuracy: ' +
         (c.altitudeAccuracy === null ? 'not provided by this phone' : num(c.altitudeAccuracy, 2, ' m'));
-      $('spd').textContent = 'Speed: ' + num(c.speed, 2, ' m/s');
+      lastSpeed = c.speed;
+      showSpeed();
       $('dir').textContent = 'Direction of travel: ' + num(c.heading, 0, '\u00B0');
       $('time').textContent = 'Last fix: ' + new Date(p.timestamp).toLocaleTimeString();
       $('fixes').textContent = 'Number of fixes received: ' + n;

@@ -1,5 +1,5 @@
 // Lets the installed app open even without a connection to the server.
-var CACHE = 'gps-logger-v9';
+var CACHE = 'gps-logger-v10';
 var FILES = ['gps-logger.html', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {
